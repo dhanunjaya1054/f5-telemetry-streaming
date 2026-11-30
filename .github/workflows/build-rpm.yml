@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04          # pinned: ships rpm 4.18.x (same as official F5 build)
     steps:
       - uses: actions/checkout@v4
 
@@ -24,10 +24,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y rpm
+          rpmbuild --version
 
-      - name: Force gzip RPM payload (BIG-IP compatible)
+      - name: Force RPM v4 format + gzip payload (BIG-IP compatible)
         run: |
           cat > ~/.rpmmacros <<'EOF'
+          %_rpmformat 4
           %_binary_payload w9.gzdio
           %_source_payload w9.gzdio
           EOF
@@ -39,7 +41,9 @@ jobs:
           npm run ci:application
           npm run build
           ls -la dist
-          rpm -qp --qf '%{PAYLOADCOMPRESSOR}\n' dist/*.rpm
+          rpm -qp --qf 'rpmver=%{RPMVERSION} payload=%{PAYLOADCOMPRESSOR}\n' dist/*.rpm
+          # Fail the build if it was not produced by rpm 4.x (BIG-IP cannot unpack RPM v6 packages)
+          rpm -qp --qf '%{RPMVERSION}' dist/*.rpm | grep -q '^4\.' || { echo "ERROR: not an rpm 4.x build"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:
